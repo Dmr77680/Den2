@@ -13,8 +13,11 @@
 #include "common/logging.h"
 #include <chrono>
 #include <cstdlib>
+#include <future>
 #include <mutex>
 #include <span>
+#include <string>
+#include <thread>
 #include <string_view>
 #include <vector>
 #include <openssl/bio.h>
@@ -962,6 +965,63 @@ protected:
     }
 };
 
+// DEN_FLAG: Mario Kart 8 Deluxe (and other games with a country flag) read the player's country
+// at offset 0x20 of NasUserBaseForApplication and send it online. Nextendo takes it from the
+// linked account (GET /api/me, field account.country). The request runs in the background, so the
+// game waits on the network for at most a moment, and the last good answer is kept as a fallback.
+namespace {
+std::mutex den_country_mutex;
+std::shared_future<std::string> den_country_future;
+u64 den_country_generation{~0ULL};
+std::chrono::steady_clock::time_point den_country_started{};
+std::string den_country_last;
+
+std::string DenAccountCountry(std::chrono::milliseconds max_wait) {
+    if (!Common::NextendoAccount::IsLinked()) {
+        return {};
+    }
+    std::shared_future<std::string> future;
+    std::string fallback;
+    {
+        std::scoped_lock lock{den_country_mutex};
+        const u64 generation = Common::NextendoAccount::GetGeneration();
+        if (generation != den_country_generation) {
+            den_country_last.clear();
+        }
+        const auto now = std::chrono::steady_clock::now();
+        const bool ready =
+            den_country_future.valid() &&
+            den_country_future.wait_for(std::chrono::seconds{0}) == std::future_status::ready;
+        if (ready && !den_country_future.get().empty()) {
+            den_country_last = den_country_future.get();
+        }
+        bool start = !den_country_future.valid() || generation != den_country_generation;
+        // Ask again after a failure (every 30 s) or when the answer is old (5 min), so a country
+        // changed on nextendo.network applies at the next game launch.
+        if (!start && ready) {
+            const auto age = now - den_country_started;
+            start = den_country_future.get().empty() ? age > std::chrono::seconds{30}
+                                                     : age > std::chrono::minutes{5};
+        }
+        if (start) {
+            std::packaged_task<std::string()> task{
+                [] { return WebService::NextendoApi::GetAccountCountry(); }};
+            den_country_future = task.get_future().share();
+            den_country_generation = generation;
+            den_country_started = now;
+            std::thread{std::move(task)}.detach();
+        }
+        future = den_country_future;
+        fallback = den_country_last;
+    }
+    if (future.wait_for(max_wait) != std::future_status::ready) {
+        return fallback;
+    }
+    const std::string country = future.get();
+    return country.empty() ? fallback : country;
+}
+} // namespace
+
 class IManagerForApplication final : public ServiceFramework<IManagerForApplication> {
 public:
     explicit IManagerForApplication(Core::System& system_,
@@ -969,6 +1029,7 @@ public:
         : ServiceFramework{system_, "IManagerForApplication"},
           ensure_token_id{std::make_shared<EnsureTokenIdCacheAsyncInterface>(system)},
           profile_manager{profile_manager_} {
+        DenAccountCountry(std::chrono::milliseconds{0}); // DEN_FLAG: start fetching early
         // clang-format off
         static const FunctionInfo functions[] = {
             {0, &IManagerForApplication::CheckAvailability, "CheckAvailability"},
@@ -1041,17 +1102,31 @@ private:
     }
 
     void GetNintendoAccountUserResourceCacheForApplication(HLERequestContext& ctx) {
-        LOG_INFO(Service_ACC, "[Nextendo] GetNintendoAccountUserResourceCacheForApplication called");
-
         const u64 account_id = GetEffectiveAccountId();
-        std::vector<u8> nas_user_base_for_application(0x68);
-        std::memcpy(nas_user_base_for_application.data(), &account_id, sizeof(account_id));
-        ctx.WriteBuffer(nas_user_base_for_application);
 
-        if (ctx.CanWriteBuffer(1)) {
-            std::vector<u8> unknown_out_buffer(ctx.GetWriteBufferSize(1));
-            ctx.WriteBuffer(unknown_out_buffer, 1);
+        // DEN_FLAG: NasUserBaseForApplication is the fixed-size output pointer (C buffer); the B
+        // buffer is a separate resource blob. The SDK reads the birthday as a string at offset 0
+        // and the country (two letters) at offset 0x20, which MK8D sends online for the flag.
+        std::array<u8, 0x68> nas_user_base{};
+        constexpr char birthday[] = "2000-01-01";
+        std::memcpy(nas_user_base.data(), birthday, sizeof(birthday));
+        const std::string country = DenAccountCountry(std::chrono::milliseconds{2000});
+        if (country.size() == 2) {
+            nas_user_base[0x20] = static_cast<u8>(country[0]);
+            nas_user_base[0x21] = static_cast<u8>(country[1]);
         }
+
+        if (!ctx.BufferDescriptorC().empty() &&
+            ctx.BufferDescriptorC()[0].Size() >= nas_user_base.size()) {
+            ctx.WriteBufferC(nas_user_base.data(), nas_user_base.size(), 0);
+            if (!ctx.BufferDescriptorB().empty() && ctx.BufferDescriptorB()[0].Size() > 0) {
+                std::vector<u8> resource(ctx.BufferDescriptorB()[0].Size(), 0);
+                ctx.WriteBufferB(resource.data(), resource.size(), 0);
+            }
+        } else if (ctx.CanWriteBuffer(0)) {
+            ctx.WriteBuffer(nas_user_base.data(), nas_user_base.size(), 0);
+        }
+        LOG_INFO(Service_ACC, "[DEN] NasUserBase sent to the game, country=\"{}\"", country);
 
         IPC::ResponseBuilder rb{ctx, 4};
         rb.Push(ResultSuccess);

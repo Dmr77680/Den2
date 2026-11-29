@@ -206,6 +206,10 @@ struct Profile {
 // Uses the stored account token. Own profile only.
 Profile GetProfile();
 
+// DEN_FLAG: country of the linked Nextendo account as two uppercase letters ("FR"), read from
+// GET /api/me (field account.country). Empty when signed out, not set, or unreachable.
+std::string GetAccountCountry();
+
 // Uploads a new profile picture (base64 JPEG), preserving the rest of the profile blob (the
 // server replaces it wholesale, so this fetches the current profile first and resends it with
 // just the image changed). Returns an error message, or empty on success.
