@@ -956,6 +956,52 @@ Profile GetProfile() {
     return out;
 }
 
+// DEN_FLAG
+std::string GetAccountCountry() {
+    const std::string token = Common::NextendoAccount::GetToken();
+    if (token.empty()) {
+        return {};
+    }
+    // No ClearSessionIfRejected here: a missing country must never sign the player out.
+    for (const char* path : {"/api/me", "/api/profile"}) {
+        const auto result = Send("GET", path, {}, token);
+        if (!result || result->status != 200) {
+            LOG_WARNING(WebService, "[DEN] Country: GET {} failed (HTTP {})", path,
+                        result ? result->status : 0);
+            continue;
+        }
+        const auto json = nlohmann::json::parse(result->body, nullptr, false);
+        if (!json.is_object()) {
+            continue;
+        }
+        std::vector<const nlohmann::json*> sources;
+        for (const char* key : {"account", "user", "profile"}) {
+            const auto it = json.find(key);
+            if (it != json.end() && it->is_object()) {
+                sources.push_back(&*it);
+            }
+        }
+        sources.push_back(&json);
+        for (const auto* src : sources) {
+            const auto it = src->find("country");
+            if (it == src->end() || !it->is_string()) {
+                continue;
+            }
+            std::string country = it->get<std::string>();
+            if (country.size() == 2 && std::isalpha(static_cast<unsigned char>(country[0])) &&
+                std::isalpha(static_cast<unsigned char>(country[1]))) {
+                for (auto& c : country) {
+                    c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                }
+                LOG_INFO(WebService, "[DEN] Country from GET {}: {}", path, country);
+                return country;
+            }
+        }
+    }
+    LOG_INFO(WebService, "[DEN] No country set on the Nextendo account");
+    return {};
+}
+
 std::string PushProfilePicture(const std::string& image_base64) {
     const std::string token = Common::NextendoAccount::GetToken();
     if (token.empty()) {

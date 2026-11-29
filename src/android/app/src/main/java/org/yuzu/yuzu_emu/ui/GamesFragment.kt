@@ -408,6 +408,8 @@ class GamesFragment : Fragment() {
         // Setup view button
         binding.viewButton.setOnClickListener { showViewMenu(it) }
 
+        NextendoCountry.removeLegacyMods() // DEN_FLAG: the flag now comes from the profile
+
         // [Nextendo] friends screen
         binding.friendsButton.setOnClickListener {
             com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
@@ -415,7 +417,6 @@ class GamesFragment : Fragment() {
                 .setItems(
                     arrayOf(
                         getString(org.yuzu.yuzu_emu.R.string.nextendo_friends),
-                        getString(org.yuzu.yuzu_emu.R.string.nextendo_country), // DEN_COUNTRY
                         org.yuzu.yuzu_emu.NativeLibrary.nextendoAccountName().let {
                             if (it.isEmpty()) getString(org.yuzu.yuzu_emu.R.string.nextendo_sign_in) else getString(org.yuzu.yuzu_emu.R.string.nextendo_sign_out, it)
                         }
@@ -423,8 +424,6 @@ class GamesFragment : Fragment() {
                 ) { _, which ->
                     if (which == 0) {
                         NextendoFriendsDialog.show(requireActivity())
-                    } else if (which == 1) {
-                        NextendoCountry.show(requireContext())
                     } else if (org.yuzu.yuzu_emu.NativeLibrary.nextendoAccountName().isEmpty()) {
                         org.yuzu.yuzu_emu.utils.NextendoSignInService.start(requireContext())
                     } else {
