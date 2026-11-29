@@ -1,0 +1,46 @@
+# Prepare a DRAFT release (never published here): takes the DEN.apk built by a "Build Android"
+# run and the notes in .github/release-notes/<tag>.md. Publishing stays a manual click.
+name: Draft release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID du build Android qui a produit l'APK"
+        required: true
+      tag:
+        description: "Version (ex. v0.7.2)"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: DEN
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: apk
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          ls -la apk
+          test -f apk/DEN.apk
+          NOTES=".github/release-notes/${TAG}.md"
+          test -f "$NOTES"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "A release named $TAG already exists, nothing done."
+            exit 1
+          fi
+          gh release create "$TAG" apk/DEN.apk --draft --title "$TAG" --notes-file "$NOTES" --target "$GITHUB_SHA"
