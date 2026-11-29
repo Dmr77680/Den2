@@ -2,8 +2,8 @@
 
 ## nextendo-mk8d-country-flags
 
-DEN's country flag selector (Mario Kart 8 Deluxe) reuses the ExeFS patch format and the
-per-country instruction values from https://github.com/alyeri/nextendo-mk8d-country-flags
+DEN's country flag selector (Mario Kart 8 Deluxe, up to v0.7.1) reused the ExeFS patch format
+and the per-country instruction values from https://github.com/alyeri/nextendo-mk8d-country-flags
 
 MIT License
 

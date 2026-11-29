@@ -60,7 +60,7 @@ Pour jouer en ligne avec DEN, il te faut un **compte Nextendo gratuit**, à cré
 - **Jeu en ligne sur Nextendo.** Voir « Jeux testés » ci-dessous.
 - **Connexion à Nextendo en un clic** : tu te connectes depuis DEN (identité, amis, présence) et DEN renouvelle ta session automatiquement.
 - **Amis Nextendo** : ta liste d'amis est visible dans les jeux et dans l'écran « Amis Nextendo » (bouton dans l'en-tête de la liste des jeux), qui montre qui est en ligne et à quel jeu il joue. Tu peux aussi **ajouter un ami avec son code ami** (format `SW-1234-5678-9012`), **accepter ou refuser les demandes reçues** et **supprimer un ami** (appui long sur son nom). L'envoi de demandes d'ami a été testé et fonctionne.
-- **Drapeau du pays dans Mario Kart 8 Deluxe** (menu « Drapeau du pays ») : ton drapeau s'affiche en ligne, avec le nom du pays. Pour la version 4.0.0 du jeu ; relance le jeu après avoir changé de drapeau.
+- **Drapeau du pays dans Mario Kart 8 Deluxe** : ton drapeau s'affiche en ligne, avec le nom du pays. Il vient du pays choisi dans ton profil sur [nextendo.network](https://nextendo.network) ; relance le jeu après l'avoir changé.
 - **Alerte si tu n'es pas connecté** quand tu lances un jeu Nextendo, qui te propose de te connecter.
 - **Compteur de joueurs en ligne** affiché en vert sur chaque jeu compatible.
 - **Badge orange « MAJ x.y.z »** quand ta version du jeu n'est pas celle que Nextendo exige.
@@ -108,7 +108,7 @@ Lance le workflow GitHub Actions **Build Android** (onglet *Actions*). L'APK sor
 - **[Eden](https://git.eden-emu.dev/eden-emu/eden)** : l'émulateur de base (README d'origine : [README.eden.md](./README.eden.md)).
 - **Citron** : inspiration pour certaines parties du support Nextendo.
 - **yuzu** : le projet dont Eden est issu.
-- **[alyeri/nextendo-mk8d-country-flags](https://github.com/alyeri/nextendo-mk8d-country-flags)** (licence MIT) : les patchs de drapeaux de pays pour Mario Kart 8 Deluxe, dont DEN reprend le format et les valeurs (voir [docs/THIRD_PARTY_NOTICES.md](./docs/THIRD_PARTY_NOTICES.md)).
+- **[alyeri/nextendo-mk8d-country-flags](https://github.com/alyeri/nextendo-mk8d-country-flags)** (licence MIT) : les patchs de drapeaux de pays pour Mario Kart 8 Deluxe, dont DEN reprenait le format et les valeurs jusqu'à la v0.7.1 (voir [docs/THIRD_PARTY_NOTICES.md](./docs/THIRD_PARTY_NOTICES.md)).
 
 Licence **GPL-3.0 ou ultérieure** (voir [LICENSE.txt](./LICENSE.txt)). Les mentions de copyright des fichiers d'origine sont conservées.
 
@@ -171,7 +171,7 @@ To play online with DEN you need a **free Nextendo account**, created at **[next
 - **Online play on Nextendo.** See "Tested games" below.
 - **One-tap Nextendo sign-in**: you sign in from DEN (identity, friends, presence) and DEN renews your session automatically.
 - **Nextendo friends**: your friend list is visible in games and on the "Nextendo Friends" screen (button in the games list header), which shows who is online and which game they are playing. You can also **add a friend with their friend code** (format `SW-1234-5678-9012`), **accept or decline incoming requests** and **remove a friend** (long-press their name). Sending friend requests has been tested and works.
-- **Country flag in Mario Kart 8 Deluxe** ("Country flag" menu): your flag shows online, with the country name. For game version 4.0.0; restart the game after changing the flag.
+- **Country flag in Mario Kart 8 Deluxe**: your flag shows online, with the country name. It comes from the country set in your profile on [nextendo.network](https://nextendo.network); restart the game after changing it.
 - **Warning when you are not signed in** as you launch a Nextendo game, offering to sign you in.
 - **Online player counter** shown in green on each compatible game.
 - **Orange "UPDATE x.y.z" badge** when your game version is not the one Nextendo requires.
@@ -218,7 +218,7 @@ Run the **Build Android** GitHub Actions workflow (*Actions* tab). The APK comes
 - **[Eden](https://git.eden-emu.dev/eden-emu/eden)**: the base emulator (original README: [README.eden.md](./README.eden.md)).
 - **Citron**: inspiration for parts of the Nextendo support.
 - **yuzu**: the project Eden descends from.
-- **[alyeri/nextendo-mk8d-country-flags](https://github.com/alyeri/nextendo-mk8d-country-flags)** (MIT license): the country flag patches for Mario Kart 8 Deluxe, whose format and values DEN reuses (see [docs/THIRD_PARTY_NOTICES.md](./docs/THIRD_PARTY_NOTICES.md)).
+- **[alyeri/nextendo-mk8d-country-flags](https://github.com/alyeri/nextendo-mk8d-country-flags)** (MIT license): the country flag patches for Mario Kart 8 Deluxe, whose format and values DEN reused up to v0.7.1 (see [docs/THIRD_PARTY_NOTICES.md](./docs/THIRD_PARTY_NOTICES.md)).
 
 Licensed under **GPL-3.0 or later** (see [LICENSE.txt](./LICENSE.txt)). Original copyright notices are preserved.
 <!-- DEN_README_V2 -->
