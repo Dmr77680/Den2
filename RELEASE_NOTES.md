@@ -23,13 +23,13 @@
 1. Android 13+ et arm64 requis.
 2. Télécharge `DEN.apk` ci-dessous et installe-le.
 3. Ajoute tes propres clés, firmware et jeux (dumps de ta console).
-4. Récupère ton fichier `nextendo_account.txt` avec l'app **Orange** (sur le Discord de DEN : https://discord.gg/YjdS6wrbUj) et copie-le dans `files/config/` de DEN. La liaison Discord de ton compte se fait sur https://discord.gg/nextendonetwork.
+4. Récupère ton fichier `nextendo_account.txt` avec l'app **Orange** (sur le Discord de DEN : https://discord.gg/HDtjKcE8SY) et copie-le dans `files/config/` de DEN. La liaison Discord de ton compte se fait sur https://discord.gg/nextendonetwork.
 5. Les jeux doivent être dans la version exigée par Nextendo (Pokémon Légendes : Z-A 2.0.2, Jamboree 2.3.0, Crash Team Racing 1.0.15, Mario Kart 8 Deluxe 4.0.0).
 
 ⚠️ Ne partage jamais ton `nextendo_account.txt`.
 
 ### 💬 Une question ou un bug ?
-Viens sur le Discord de DEN : https://discord.gg/YjdS6wrbUj
+Viens sur le Discord de DEN : https://discord.gg/HDtjKcE8SY
 
 ---
 
@@ -56,10 +56,10 @@ Viens sur le Discord de DEN : https://discord.gg/YjdS6wrbUj
 1. Android 13+ and arm64 required.
 2. Download `DEN.apk` below and install it.
 3. Add your own keys, firmware and games (dumps from your console).
-4. Get your `nextendo_account.txt` with the **Orange** app (on the DEN Discord: https://discord.gg/YjdS6wrbUj) and copy it into DEN's `files/config/`. Linking your Discord account is done at https://discord.gg/nextendonetwork.
+4. Get your `nextendo_account.txt` with the **Orange** app (on the DEN Discord: https://discord.gg/HDtjKcE8SY) and copy it into DEN's `files/config/`. Linking your Discord account is done at https://discord.gg/nextendonetwork.
 5. Games must be on the version Nextendo requires (Pokémon Legends: Z-A 2.0.2, Jamboree 2.3.0, Crash Team Racing 1.0.15, Mario Kart 8 Deluxe 4.0.0).
 
 ⚠️ Never share your `nextendo_account.txt`.
 
 ### 💬 Questions or bugs?
-Come to the DEN Discord: https://discord.gg/YjdS6wrbUj
+Come to the DEN Discord: https://discord.gg/HDtjKcE8SY

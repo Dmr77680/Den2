@@ -12,7 +12,7 @@ DEN est un fork de l'émulateur Switch **[Eden](https://git.eden-emu.dev/eden-em
 >
 > DEN est un projet **personnel et indépendant**. Il n'est ni soutenu ni pris en charge par l'équipe de Nextendo, ni par celle d'Eden.
 >
-> **Toute l'aide, les questions, les bugs et les correctifs se passent uniquement sur le [Discord de DEN](https://discord.gg/YjdS6wrbUj)**, et nulle part ailleurs. **Merci de ne pas demander d'aide pour DEN aux équipes de Nextendo ou d'Eden** (Discord, forum, dépôt ou autre) : elles ne sont pas responsables de DEN.
+> **Toute l'aide, les questions, les bugs et les correctifs se passent uniquement sur le [Discord de DEN](https://discord.gg/HDtjKcE8SY)**, et nulle part ailleurs. **Merci de ne pas demander d'aide pour DEN aux équipes de Nextendo ou d'Eden** (Discord, forum, dépôt ou autre) : elles ne sont pas responsables de DEN.
 
 > [!IMPORTANT]
 > ### 🚨 Tu as l'erreur **2306-0802** (« Unable to connect to the server ») ? Vérifie ces 6 points, dans l'ordre :
@@ -40,7 +40,7 @@ DEN est un fork de l'émulateur Switch **[Eden](https://git.eden-emu.dev/eden-em
 
 ## 💬 Communauté
 
-Pour partager, poser tes questions, signaler un bug ou suivre les nouvelles versions de DEN, rejoins le **[Discord de DEN](https://discord.gg/YjdS6wrbUj)**. C'est là que je réponds, plutôt qu'en messages privés.
+Pour partager, poser tes questions, signaler un bug ou suivre les nouvelles versions de DEN, rejoins le **[Discord de DEN](https://discord.gg/HDtjKcE8SY)**. C'est là que je réponds, plutôt qu'en messages privés.
 
 > Ce serveur est celui de **DEN**. Pour le compte et la liaison Discord de **Nextendo**, c'est toujours le [serveur Nextendo](https://discord.gg/nextendonetwork) qu'il faut rejoindre, mais **uniquement pour le compte** : toute question sur DEN se pose ici, pas chez eux.
 
@@ -125,7 +125,7 @@ DEN is a fork of the **[Eden](https://git.eden-emu.dev/eden-emu/eden)** Switch e
 >
 > DEN is a **personal, independent** project. It is neither supported nor maintained by the Nextendo team or the Eden team.
 >
-> **All help, questions, bugs and fixes happen only on the [DEN Discord](https://discord.gg/YjdS6wrbUj)**, and nowhere else. **Please do not ask the Nextendo or Eden teams for help with DEN** (Discord, forum, repository or anywhere else): they are not responsible for it.
+> **All help, questions, bugs and fixes happen only on the [DEN Discord](https://discord.gg/HDtjKcE8SY)**, and nowhere else. **Please do not ask the Nextendo or Eden teams for help with DEN** (Discord, forum, repository or anywhere else): they are not responsible for it.
 
 > [!IMPORTANT]
 > ### 🚨 Getting error **2306-0802** ("Unable to connect to the server")? Check these 6 things, in order:
@@ -153,7 +153,7 @@ DEN is a fork of the **[Eden](https://git.eden-emu.dev/eden-emu/eden)** Switch e
 
 ## 💬 Community
 
-To share, ask questions, report a bug or follow new DEN versions, join the **[DEN Discord](https://discord.gg/YjdS6wrbUj)**. That is where I answer, rather than in private messages.
+To share, ask questions, report a bug or follow new DEN versions, join the **[DEN Discord](https://discord.gg/HDtjKcE8SY)**. That is where I answer, rather than in private messages.
 
 > This server is for **DEN**. For your **Nextendo** account and Discord link, you still need to join the [Nextendo server](https://discord.gg/nextendonetwork), but **for the account only**: any question about DEN goes here, not there.
 

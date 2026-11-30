@@ -4,7 +4,7 @@ Last updated: 2026-11-04
 
 ## English
 
-DEN is an open-source fork of the Eden Switch emulator for Android with Nextendo Network support. It is run by an independent developer. Contact: the DEN Discord, https://discord.gg/YjdS6wrbUj
+DEN is an open-source fork of the Eden Switch emulator for Android with Nextendo Network support. It is run by an independent developer. Contact: the DEN Discord, https://discord.gg/HDtjKcE8SY
 
 ### What DEN stores on your device
 
@@ -42,7 +42,7 @@ You can sign out from the app at any time, which deletes the local account data.
 
 ## Français
 
-DEN est un fork open source de l'émulateur Switch Eden pour Android, compatible avec Nextendo Network. Il est développé par un développeur indépendant. Contact : le Discord de DEN, https://discord.gg/YjdS6wrbUj
+DEN est un fork open source de l'émulateur Switch Eden pour Android, compatible avec Nextendo Network. Il est développé par un développeur indépendant. Contact : le Discord de DEN, https://discord.gg/HDtjKcE8SY
 
 ### Ce que DEN conserve sur ton appareil
 
