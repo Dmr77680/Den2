@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 DEN
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// DEN Logs: a small Discord bot that reads DEN log files posted on the DEN Discord and replies
-// with a short summary (version, device, games) and the known problems it finds.
+// DEN Logs: a small Discord bot that reads DEN and D2N log files posted on the DEN Discord and
+// replies with a short summary (version, device, games) and the known problems it finds.
 // No dependencies: Node 22+ (global WebSocket and fetch). The token comes from DISCORD_TOKEN.
 
 const API = "https://discord.com/api/v10";
@@ -47,9 +47,147 @@ const KNOWN_ERROR_CODES = {
         "DEN could not reach the online server. Follow the 6 checks for error 2306-0802 in the DEN README.",
 };
 
+// D2N (Mario Kart World on Android): the game's update numbers as the log writes them
+const D2N_GAME_VERSIONS = { "917504": "1.8.0" };
+const D2N_TURNIP = "Turnip v27.0.0-R3 (https://github.com/StevenMXZ/Adreno-Tools-Drivers/releases/tag/v40)";
+
 // ---------------------------------------------------------------------------------------------
-// Log analysis (pure function, also used by the tests)
+// Log analysis (pure functions, also used by the tests)
 // ---------------------------------------------------------------------------------------------
+
+export function isD2nLog(text) {
+    return /^\[nxlaunch\] (build|nxnative|env) /m.test(text.slice(0, 20000));
+}
+
+export function analyzeD2n(text) {
+    const first = (re) => {
+        const m = text.match(re);
+        return m ? m : null;
+    };
+    const lines = text.replace(/\s+$/, "").split(/\r?\n/).length;
+    const ver = first(/\[nxlaunch\] nxnative (\S+) \(([0-9a-f]+)\)/);
+    const dev = first(/\[nxlaunch\] device (.+?), Android (\d+)/);
+    const ready = first(/\[readiness\] [0-9A-Fa-f]+: (\w+); (.+?), Vulkan ([\d.]+);([^\r\n]*)/);
+    const game = first(/\[nxlaunch\] nxnative [^;\r\n]*; (.+?) ([0-9A-Fa-f]{16}) version (\d+)/);
+    const info = {
+        version: ver ? (ver[1] === "0.1-bringup" ? `test build ${ver[2].slice(0, 7)}` : ver[1]) : null,
+        device: dev ? dev[1].trim() : null,
+        android: dev ? dev[2] : null,
+        gpu: ready ? ready[2].replace(/^Turnip /, "").trim() : null,
+        driver: null,
+        ram: null,
+        game: null,
+        fps: null,
+        lines,
+    };
+    if (ready) {
+        const rest = ready[4];
+        const drv = rest.match(/custom driver ([^;]+)/);
+        info.driver = drv ? drv[1].trim().replace(/_/g, " ") : "system driver";
+        const ram = rest.match(/RAM ([\d.]+) GiB/);
+        info.ram = ram ? ram[1] : null;
+    }
+    if (game) {
+        const v = D2N_GAME_VERSIONS[game[3]];
+        info.game = `${game[1].trim()} ${v || `(update ${game[3]})`}`;
+    }
+    // average frame rate over the race windows (the pace lines with a full scene)
+    let sum = 0;
+    let n = 0;
+    for (const m of text.matchAll(/pace up to frame \d+[^\r\n]*?; ([\d.]+) fps;[^\r\n]*?, (\d+) draws/g)) {
+        if (Number(m[2]) > 1000 && Number(m[1]) > 0) {
+            sum += Number(m[1]);
+            n++;
+        }
+    }
+    if (n >= 3) {
+        info.fps = Math.round(sum / n);
+    }
+
+    const problems = [];
+    if (ready && ready[1] === "FAIL") {
+        const req = (ready[4].match(/missing \(required\): ([^;]+)/) || [])[1] || "";
+        if (/Vulkan 1\.3|Timeline|Dynamic rendering/i.test(req)) {
+            problems.push(
+                `**GPU driver too old** (Vulkan ${ready[3]}): the game needs Vulkan 1.3, so the screen stays black. ` +
+                    `Install ${D2N_TURNIP} and pick it for the game in D2N.`
+            );
+        }
+        // (older builds asked for 12 GB: only a device under 8 GB is really short)
+        if (/\bMemory\b/.test(req) && info.ram && Number(info.ram) < 7) {
+            problems.push(
+                `**Not enough memory**${info.ram ? ` (${info.ram} GiB)` : ""}: Mario Kart World needs a device with at least 8 GB of RAM.`
+            );
+        }
+    }
+    if (info.driver === "system driver" && /Adreno \(TM\) 6\d\d/.test(info.gpu || "")) {
+        problems.push(`**Adreno 6xx without Turnip**: install ${D2N_TURNIP} and pick it for the game in D2N.`);
+    }
+    if (/env DM_NEXTENDO=0\b/.test(text)) {
+        problems.push(
+            '**Online play is off**: in D2N, Settings, Nextendo section, sign in, then turn on "Play online on Nextendo".'
+        );
+    } else if (/nextendo: no session file/.test(text)) {
+        problems.push(
+            "**Not signed in to Nextendo**: in D2N, Settings, Nextendo section, sign in, then start the game again."
+        );
+    } else if (/nextendo: the session's token has expired/.test(text)) {
+        problems.push(
+            "**Nextendo session expired**: close the game, open D2N again (it refreshes the session), then start the game. " +
+                "If it keeps happening, sign in again in Settings, Nextendo section."
+        );
+    } else if (/nextendo: the session file is incomplete/.test(text)) {
+        problems.push("**Nextendo session incomplete**: sign in again in D2N, Settings, Nextendo section.");
+    }
+    if (/nextendo: no usable CA file/.test(text)) {
+        problems.push("**Online security file missing**: reinstall the latest D2N from the Releases page.");
+    }
+    if (/VK_ERROR_DEVICE_LOST/.test(text)) {
+        problems.push(`**GPU driver crash** (device lost): use ${D2N_TURNIP}.`);
+    }
+    const crash = text.match(/\[dm\] CRASH sig=(\d+)/);
+    if (crash) {
+        const fatal = (text.match(/\[dm\] FATAL ([^\r\n]{0,120})/) || [])[1];
+        problems.push(
+            `**The game crashed** (signal ${crash[1]})${fatal ? `: ${fatal.trim()}` : ""}. ` +
+                "Make sure you use the latest D2N, and send this log to the admin if it happens again."
+        );
+    }
+    if (info.version && info.version.startsWith("test build")) {
+        problems.push("**Test build**: this log comes from a test version. Please use the latest release from the D2N Releases page.");
+    }
+    const codes = new Set();
+    for (const m of text.matchAll(/\b(2\d{3}-\d{4})\b/g)) {
+        codes.add(m[1]);
+    }
+    for (const code of codes) {
+        problems.push(`**Error code ${code}** appears in the log.`);
+    }
+    return { info, problems };
+}
+
+export function formatD2nReply(fileName, result) {
+    const { info, problems } = result;
+    const device = [info.device, info.android ? `(Android ${info.android})` : null].filter(Boolean).join(" ");
+    const gpu = [info.gpu, info.driver].filter(Boolean).join(", ");
+    const head = [info.version ? `D2N ${info.version}` : "D2N", device || null, gpu || null, info.ram ? `RAM ${info.ram} GiB` : null]
+        .filter(Boolean)
+        .join(" · ");
+    const second = [
+        info.game ? `Game: ${info.game}` : "Game: not started",
+        info.fps ? `about ${info.fps} fps in races` : null,
+        `${info.lines} lines`,
+    ]
+        .filter(Boolean)
+        .join(" · ");
+    let out = `**D2N log** — ${head}\n${second}\n`;
+    if (problems.length === 0) {
+        out += "✅ Nothing abnormal found in this log. Describe the issue (what happens, when, online or offline).";
+    } else {
+        out += problems.map((p) => `⚠️ ${p}`).join("\n");
+    }
+    return out;
+}
 
 export function analyze(text) {
     const lines = text.replace(/\s+$/, "").split(/\r?\n/);
@@ -136,8 +274,9 @@ export function formatReply(fileName, result) {
     const { info, problems, looksLikeDenLog } = result;
     if (!looksLikeDenLog) {
         return (
-            `**${fileName}** doesn't look like a DEN log. ` +
-            "Please send the eden_log.txt file from DEN (right after the problem happens)."
+            `**${fileName}** doesn't look like a DEN or D2N log. ` +
+            "Please send the eden_log.txt file from DEN, or for D2N the log from Settings > The newest log > Share log " +
+            "(right after the problem happens)."
         );
     }
     const device = [info.model, info.api ? `(Android ${info.api})` : null].filter(Boolean).join(" ");
@@ -208,7 +347,7 @@ async function handleMessage(msg) {
                 continue;
             }
             const text = await res.text();
-            replies.push(formatReply(a.filename, analyze(text)));
+            replies.push(isD2nLog(text) ? formatD2nReply(a.filename, analyzeD2n(text)) : formatReply(a.filename, analyze(text)));
         } catch (e) {
             console.error(`[den-logs] could not read ${a.filename}: ${e.message}`);
         }
