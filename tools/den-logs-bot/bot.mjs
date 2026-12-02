@@ -59,18 +59,35 @@ export function isD2nLog(text) {
     return /^\[nxlaunch\] (build|nxnative|env) /m.test(text.slice(0, 20000));
 }
 
-export function analyzeD2n(text) {
+// "1.0.15" < "1.0.16"; non-numeric parts count as 0
+export function versionLess(a, b) {
+    const pa = String(a).split(".").map((x) => parseInt(x, 10) || 0);
+    const pb = String(b).split(".").map((x) => parseInt(x, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        if ((pa[i] || 0) !== (pb[i] || 0)) {
+            return (pa[i] || 0) < (pb[i] || 0);
+        }
+    }
+    return false;
+}
+
+const minutes = (s) => (s >= 90 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`);
+
+// opts.latest: the newest D2N release ("1.0.16"), when the bot could read it from GitHub
+export function analyzeD2n(text, opts = {}) {
     const first = (re) => {
         const m = text.match(re);
         return m ? m : null;
     };
-    const lines = text.replace(/\s+$/, "").split(/\r?\n/).length;
+    const all = text.replace(/\s+$/, "").split(/\r?\n/);
+    const lines = all.length;
     const ver = first(/\[nxlaunch\] nxnative (\S+) \(([0-9a-f]+)\)/);
+    const tag = first(/\[nxlaunch\] build D2N (\S+)/);
     const dev = first(/\[nxlaunch\] device (.+?), Android (\d+)/);
     const ready = first(/\[readiness\] [0-9A-Fa-f]+: (\w+); (.+?), Vulkan ([\d.]+);([^\r\n]*)/);
     const game = first(/\[nxlaunch\] nxnative [^;\r\n]*; (.+?) ([0-9A-Fa-f]{16}) version (\d+)/);
     const info = {
-        version: ver ? (ver[1] === "0.1-bringup" ? `test build ${ver[2].slice(0, 7)}` : ver[1]) : null,
+        version: tag ? tag[1] : ver ? (ver[1] === "0.1-bringup" ? `test build ${ver[2].slice(0, 7)}` : ver[1]) : null,
         device: dev ? dev[1].trim() : null,
         android: dev ? dev[2] : null,
         gpu: ready ? ready[2].replace(/^Turnip /, "").trim() : null,
@@ -91,20 +108,88 @@ export function analyzeD2n(text) {
         const v = D2N_GAME_VERSIONS[game[3]];
         info.game = `${game[1].trim()} ${v || `(update ${game[3]})`}`;
     }
-    // average frame rate over the race windows (the pace lines with a full scene)
-    let sum = 0;
-    let n = 0;
-    for (const m of text.matchAll(/pace up to frame \d+[^\r\n]*?; ([\d.]+) fps;[^\r\n]*?, (\d+) draws/g)) {
-        if (Number(m[2]) > 1000 && Number(m[1]) > 0) {
-            sum += Number(m[1]);
-            n++;
+
+    // ---- frame rate in races: the pace windows (5 s each) with a full scene
+    const races = [];
+    let gpuMhzMax = 0;
+    let thermalMax = 0;
+    for (const m of text.matchAll(/pace up to frame \d+[^\r\n]*/g)) {
+        const l = m[0];
+        const f = l.match(/; ([\d.]+) fps;/);
+        const d = l.match(/, (\d+) draws/);
+        const g = l.match(/GPU busy p50\/p90 ([\d.]+)\//);
+        const mhz = l.match(/GPU MHz (\d+)\/(\d+)/);
+        const th = l.match(/thermal (\d+),/);
+        if (mhz) gpuMhzMax = Math.max(gpuMhzMax, Number(mhz[1]));
+        if (th) thermalMax = Math.max(thermalMax, Number(th[1]));
+        if (f && d && Number(d[1]) > 1000 && Number(f[1]) > 0) {
+            races.push({ fps: Number(f[1]), gpu: g ? Number(g[1]) : null });
         }
     }
-    if (n >= 3) {
-        info.fps = Math.round(sum / n);
+    let racing = null;
+    if (races.length >= 3) {
+        const fps = races.map((r) => r.fps).sort((a, b) => a - b);
+        const gpus = races.map((r) => r.gpu).filter((x) => x !== null).sort((a, b) => a - b);
+        const pct = (lo, hi) => Math.round((100 * fps.filter((x) => x >= lo && x < hi).length) / fps.length);
+        racing = {
+            minutes: (races.length * 5) / 60,
+            avg: fps.reduce((a, b) => a + b, 0) / fps.length,
+            median: fps[Math.floor(fps.length / 2)],
+            p30: pct(29, 1e9),
+            p25: pct(25, 29),
+            p20: pct(20, 25),
+            plow: pct(0, 20),
+            gpu: gpus.length ? gpus[Math.floor(gpus.length / 2)] : null,
+        };
+        info.fps = Math.round(racing.avg);
     }
 
+    // ---- the session: its length, online or not, how it ended
+    let seconds = 0;
+    for (const m of text.matchAll(/\[longframe\] frame \d+ \(([\d.]+) s\)/g)) {
+        seconds = Math.max(seconds, Number(m[1]));
+    }
+    const online = /nextendo: connect TCP/.test(text);
+    const stopped = /\[nxlaunch\] stopped by the user/.test(text);
+    const crash = text.match(/\[dm\] CRASH sig=(\d+)/);
+    // out of memory: allocations the driver refused, and where the last one was
+    let oomCount = 0;
+    let oomLast = -1;
+    all.forEach((l, i) => {
+        if (/not allocated \(-2|vkAllocateMemory -2|scratch block of \d+ bytes not allocated/.test(l)) {
+            oomCount++;
+            oomLast = i;
+        }
+    });
+    const oomAtEnd = oomLast >= 0 && lines - oomLast <= Math.max(400, lines * 0.05);
+    let vkPeak = 0;
+    let vkLast = 0;
+    for (const m of text.matchAll(/\[vk\] memory: placed pools \d+ MiB, images \d+ MiB[^\r\n]*?: (\d+) MiB/g)) {
+        vkLast = Number(m[1]);
+        vkPeak = Math.max(vkPeak, vkLast);
+    }
+    let memAvailMin = null;
+    for (const m of text.matchAll(/MemAvailable (\d+) MiB/g)) {
+        memAvailMin = memAvailMin === null ? Number(m[1]) : Math.min(memAvailMin, Number(m[1]));
+    }
+    const oc = first(/overclocked GPU: (.+?) at (\d+) MHz, rated up to (\d+) MHz/);
+
+    let ending;
+    if (stopped) ending = "closed by the player";
+    else if (crash) ending = "the game crashed";
+    else if (oomAtEnd) ending = "closed by Android (out of memory)";
+    else if (seconds > 0) ending = "the log stops suddenly (no error)";
+    else ending = "the game did not reach a race";
+    info.session = { seconds, online, ending, racing, vkPeak, vkLast, oomCount, memAvailMin, gpuMhzMax, thermalMax, oc: oc ? { gpu: oc[1], mhz: oc[2], rated: oc[3] } : null };
+
     const problems = [];
+    const notes = [];
+    if (opts.latest && info.version && /^\d/.test(info.version) && versionLess(info.version, opts.latest)) {
+        problems.push(
+            `**Old version**: this log is from D2N ${info.version}, the latest is **${opts.latest}**. ` +
+                "Update first (D2N offers it when you open it, or the Releases page): many problems are already fixed."
+        );
+    }
     if (ready && ready[1] === "FAIL") {
         const req = (ready[4].match(/missing \(required\): ([^;]+)/) || [])[1] || "";
         if (/Vulkan 1\.3|Timeline|Dynamic rendering/i.test(req)) {
@@ -145,12 +230,48 @@ export function analyzeD2n(text) {
     if (/VK_ERROR_DEVICE_LOST/.test(text)) {
         problems.push(`**GPU driver crash** (device lost): use ${D2N_TURNIP}.`);
     }
-    const crash = text.match(/\[dm\] CRASH sig=(\d+)/);
     if (crash) {
         const fatal = (text.match(/\[dm\] FATAL ([^\r\n]{0,120})/) || [])[1];
         problems.push(
             `**The game crashed** (signal ${crash[1]})${fatal ? `: ${fatal.trim()}` : ""}. ` +
                 "Make sure you use the latest D2N, and send this log to the admin if it happens again."
+        );
+    }
+    if (oomAtEnd && !crash) {
+        problems.push(
+            `**Android closed the game: the device ran out of memory** after ${minutes(seconds)}` +
+                `${online ? " (online)" : ""}. Just before, ${oomCount} graphics memory request${oomCount > 1 ? "s were" : " was"} refused` +
+                `${vkPeak ? ` with ${(vkPeak / 1024).toFixed(1)} GB of graphics memory in use` : ""}. ` +
+                "This is not a crash of D2N: close every other app before playing, and restart the device now and then."
+        );
+    } else if (!stopped && !crash && seconds > 0) {
+        problems.push(
+            `**The log stops suddenly after ${minutes(seconds)}, without any error.** Either Android closed the game ` +
+                "(you were sent back to the D2N menu) or the whole device restarted (then the last seconds of the log can be lost). Please say which one happened." +
+                (oomCount ? ` ${oomCount} graphics memory request${oomCount > 1 ? "s were" : " was"} refused earlier in the session: memory was short.` : "")
+        );
+    }
+    if (game && game[3] === "0") {
+        problems.push(
+            "**No 1.8.0 update in the game files**: the game runs as the base version (update 0). D2N is made and tested for " +
+                "Mario Kart World **1.8.0**: make your .nup from your console's dump with the 1.8.0 update included, then Prepare the game again."
+        );
+    }
+    if (info.session.oc) {
+        const o = info.session.oc;
+        notes.push(
+            `**GPU overclocked** (${o.mhz} MHz, made for ${o.rated}): more fps, but an overclock can make the device restart at random. ` +
+                "If your device restarts, try the stock GPU clock."
+        );
+    }
+    if (thermalMax >= 3) {
+        notes.push(`**The device got hot** (thermal level ${thermalMax}): it slows the GPU down. Play in a cooler place or lower the brightness.`);
+    }
+    if (racing && racing.median < 28) {
+        notes.push(
+            `**Below 30 fps on busy tracks**: the GPU needs about ${racing.gpu ? Math.round(racing.gpu) : "?"} ms per frame, and 30 fps needs at most 33. ` +
+                "This is the device's limit (see the README's performance disclaimer)" +
+                (online ? ", and online play can lag or disconnect when the game stays under 30 fps." : ".")
         );
     }
     if (info.version && info.version.startsWith("test build")) {
@@ -163,28 +284,42 @@ export function analyzeD2n(text) {
     for (const code of codes) {
         problems.push(`**Error code ${code}** appears in the log.`);
     }
-    return { info, problems };
+    return { info, problems, notes };
 }
 
 export function formatD2nReply(fileName, result) {
     const { info, problems } = result;
+    const notes = result.notes || [];
+    const s = info.session;
     const device = [info.device, info.android ? `(Android ${info.android})` : null].filter(Boolean).join(" ");
     const gpu = [info.gpu, info.driver].filter(Boolean).join(", ");
     const head = [info.version ? `D2N ${info.version}` : "D2N", device || null, gpu || null, info.ram ? `RAM ${info.ram} GiB` : null]
         .filter(Boolean)
         .join(" · ");
-    const second = [
-        info.game ? `Game: ${info.game}` : "Game: not started",
-        info.fps ? `about ${info.fps} fps in races` : null,
-        `${info.lines} lines`,
-    ]
-        .filter(Boolean)
-        .join(" · ");
-    let out = `**D2N log** — ${head}\n${second}\n`;
-    if (problems.length === 0) {
+    let out = `**D2N log** — ${head}\n`;
+    out += `🎮 ${info.game ? info.game : "Game not started"} · ${info.lines} lines\n`;
+    if (s && s.seconds > 0) {
+        out += `⏱️ Session: ${minutes(s.seconds)}, ${s.online ? "online" : "offline"} · ended: **${s.ending}**\n`;
+    }
+    if (s && s.racing) {
+        const r = s.racing;
+        out +=
+            `📊 Races (${minutes(r.minutes * 60)}): **${r.avg.toFixed(1)} fps** on average, ${r.median.toFixed(0)} median · ` +
+            `29-30 fps ${r.p30} % · 25-29 ${r.p25} % · 20-25 ${r.p20} % · under 20 ${r.plow} %` +
+            (r.gpu ? ` · GPU ${Math.round(r.gpu)} ms per frame (30 fps needs ≤ 33)` : "") +
+            "\n";
+    }
+    if (s && (s.vkPeak || s.gpuMhzMax)) {
+        const parts = [];
+        if (s.vkPeak) parts.push(`graphics memory up to ${(s.vkPeak / 1024).toFixed(1)} GB`);
+        if (s.oomCount) parts.push(`${s.oomCount} memory request${s.oomCount > 1 ? "s" : ""} refused`);
+        if (s.gpuMhzMax) parts.push(`GPU clock up to ${s.gpuMhzMax} MHz${s.oc ? " (overclocked)" : ""}`);
+        out += `🧠 ${parts.join(" · ")}\n`;
+    }
+    if (problems.length === 0 && notes.length === 0) {
         out += "✅ Nothing abnormal found in this log. Describe the issue (what happens, when, online or offline).";
     } else {
-        out += problems.map((p) => `⚠️ ${p}`).join("\n");
+        out += problems.map((p) => `⚠️ ${p}`).concat(notes.map((n) => `ℹ️ ${n}`)).join("\n");
     }
     return out;
 }
@@ -325,6 +460,27 @@ async function rest(method, path, body) {
     return null;
 }
 
+// The newest D2N release, read from GitHub at most once an hour (null when unknown)
+let latestD2n = { tag: null, at: 0 };
+async function latestD2nVersion() {
+    if (Date.now() - latestD2n.at < 3600 * 1000) {
+        return latestD2n.tag;
+    }
+    latestD2n.at = Date.now();
+    try {
+        const res = await fetch("https://api.github.com/repos/Dmr77680/D2N/releases/latest", {
+            headers: { "User-Agent": USER_AGENT, Accept: "application/vnd.github+json" },
+        });
+        if (res.ok) {
+            const tag = String((await res.json()).tag_name || "").replace(/^v/, "");
+            latestD2n.tag = /^\d+(\.\d+)*$/.test(tag) ? tag : latestD2n.tag;
+        }
+    } catch (e) {
+        console.error(`[den-logs] could not read the latest D2N release: ${e.message}`);
+    }
+    return latestD2n.tag;
+}
+
 function isLogAttachment(a) {
     const name = (a.filename || "").toLowerCase();
     return name.includes("log") && /\.(txt|log)$/.test(name) && (a.size || 0) <= MAX_LOG_BYTES;
@@ -347,7 +503,7 @@ async function handleMessage(msg) {
                 continue;
             }
             const text = await res.text();
-            replies.push(isD2nLog(text) ? formatD2nReply(a.filename, analyzeD2n(text)) : formatReply(a.filename, analyze(text)));
+            replies.push(isD2nLog(text) ? formatD2nReply(a.filename, analyzeD2n(text, { latest: await latestD2nVersion() })) : formatReply(a.filename, analyze(text)));
         } catch (e) {
             console.error(`[den-logs] could not read ${a.filename}: ${e.message}`);
         }
