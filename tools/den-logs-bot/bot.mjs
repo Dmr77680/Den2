@@ -251,6 +251,25 @@ export function analyzeD2n(text, opts = {}) {
                 (oomCount ? ` ${oomCount} graphics memory request${oomCount > 1 ? "s were" : " was"} refused earlier in the session: memory was short.` : "")
         );
     }
+    // the black box (D2N 1.0.21+): the device's last reading before the end, and the session's peaks
+    const boxes = [...text.matchAll(/\[box\] (\d+) s \(kernel time [\d.]+\): ([^\r\n]+)/g)];
+    if (boxes.length && !stopped) {
+        const last = boxes[boxes.length - 1];
+        let hot = 0, hotName = "", freeMin = null, reserve = null;
+        for (const b of boxes) {
+            const h = b[2].match(/hottest (\S+) ([\d.]+) °C/);
+            if (h && Number(h[2]) > hot) { hot = Number(h[2]); hotName = h[1]; }
+            const f = b[2].match(/memory free (\d+) MiB \(kernel reserve (-?\d+) MiB\)/);
+            if (f) { freeMin = freeMin === null ? Number(f[1]) : Math.min(freeMin, Number(f[1])); reserve = Number(f[2]); }
+        }
+        const crit = (text.match(/critical trips \(°C\): ([^\r\n]+)/) || [])[1];
+        notes.push(
+            `Last device reading ${minutes(Math.max(0, seconds - Number(last[1])))} before the end of the log: ${last[2].replace(/;\s*$/, "")}. ` +
+                `Session peaks: hottest sensor ${hot ? `${hot.toFixed(1)} °C (${hotName})` : "not readable"}` +
+                (freeMin !== null ? `, lowest free memory ${freeMin} MiB (kernel reserve ${reserve} MiB)` : "") +
+                (crit ? `. Critical temperatures: ${crit.slice(0, 160)}` : "") + "."
+        );
+    }
     if (game && game[3] === "0") {
         problems.push(
             "**No 1.8.0 update in the game files**: the game runs as the base version (update 0). D2N is made and tested for " +
